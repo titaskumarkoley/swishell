@@ -1,0 +1,31 @@
+# A pushed tag such as v0.1.0 makes a draft of a release. Read it, then publish it on the release page.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must fit the version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Cargo.toml says $version, but the tag is $env:GITHUB_REF_NAME." }
+      - name: Test
+        run: cargo test --locked
+      - name: Package
+        shell: pwsh
+        run: ./tools/package.ps1 -Zip
+      - name: Draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item dist/*.zip, dist/*.sha256) --draft --title "Swishell $env:GITHUB_REF_NAME" --notes-file CHANGELOG.md

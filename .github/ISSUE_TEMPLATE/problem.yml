@@ -1,0 +1,41 @@
+name: Problem
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: Please remove passwords, addresses of servers and other private data from text and pictures.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps that show it
+      placeholder: |
+        1. Open a tab with Git Bash
+        2. Run ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Swishell
+      description: Settings, About, or `swishell --version`
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows
+      description: Run `winver`
+  - type: input
+    id: shell
+    attributes:
+      label: Shell
+      placeholder: PowerShell, Git Bash, WSL, a server ...
+  - type: textarea
+    id: crash
+    attributes:
+      label: If Swishell closed by itself, the content of `.swishell\crash.txt` in your home folder

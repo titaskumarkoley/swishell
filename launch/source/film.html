@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>Swishell launch film</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;width:100vw}</style>
+<script type="module">
+// Turns the film into pictures: several exposures of each frame, summed in half floats, and a
+// grain about as fine as one step of the final 8 bits, a little more of it in the dark, so soft
+// lights have no steps.
+import { draw, exposures, SECONDS } from './film.js';
+import { W, H, setScale } from './kit.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const scale = num('scale', 1), fps = num('fps', 60), shutter = num('shutter', .5);
+const w = Math.round(W * scale), h = Math.round(H * scale);
+setScale(scale);
+const shot = document.createElement('canvas'); shot.width = w; shot.height = h;
+const one = shot.getContext('2d', { colorType: 'float16', alpha: false }), post = (u, body) => fetch(u, { method: 'POST', body });
+const glc = document.createElement('canvas'); glc.width = w; glc.height = h;
+const gl = glc.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+gl.getExtension('EXT_color_buffer_float'); if (!gl.getExtension('EXT_float_blend')) await post('/log', 'no float blending here');
+const shader = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; };
+const program = f => { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, `#version 300 es
+void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}`)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform sampler2D t;uniform float n,count;out vec4 o;' + f)); gl.linkProgram(p); return p; };
+const add = program('void main(){o=vec4(texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb,1);}');
+const last = program(`float r(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){vec3 c=texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb/count;vec2 a=gl_FragCoord.xy+vec2(n*37.3,n*91.7);
+float dark=1.-smoothstep(.10,.45,dot(c,vec3(.2126,.7152,.0722)));
+float g=r(a)+r(a+17.17)-1.;o=vec4(c+g*mix(1.,2.3,dark)/255.,1);}`);
+const texture = () => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return x; };
+const seen = texture(), total = texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null);
+const sums = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sums); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, total, 0);
+gl.viewport(0, 0, w, h); gl.blendFunc(gl.ONE, gl.ONE);
+
+function picture(frame, most) {
+  const samples = most > 1 ? Math.min(most, Math.max(1, exposures(frame / fps))) : 1;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sums); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(add); gl.enable(gl.BLEND); gl.bindTexture(gl.TEXTURE_2D, seen);
+  for (let i = 0; i < samples; i++) {
+    // Cuts belong to a whole frame; only movement inside it is exposed.
+    const t = (frame + (samples > 1 ? (i + .5) / samples * shutter : 0)) / fps;
+    one.setTransform(scale, 0, 0, scale, 0, 0); one.globalAlpha = 1; one.globalCompositeOperation = 'source-over'; one.filter = 'none';
+    one.save(); draw(one, t, frame / fps); one.restore();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, shot); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(last); gl.bindTexture(gl.TEXTURE_2D, total);
+  gl.uniform1f(gl.getUniformLocation(last, 'n'), frame % 251); gl.uniform1f(gl.getUniformLocation(last, 'count'), samples); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return px;
+}
+try {
+  for (const [file, weight] of [['Hack-Regular', '400'], ['Hack-Bold', '700']]) document.fonts.add(await new FontFace('Hack', `url(fonts/${file}.ttf)`, { weight }).load());
+  for (const f of ['600 100px "Segoe UI Variable Display"', '400 20px "Segoe UI Variable Text"', '400 40px Hack', '700 40px Hack', '400 20px "Segoe Fluent Icons"']) { one.font = f; one.fillText('Ag\uE756', 0, 0); }
+  const n = num('samples', 48);
+  if (q.has('stills')) for (const s of q.get('stills').split(',')) { const f = Math.round(+s * fps); await post('/still?name=' + (q.get('name') || 's') + String(f).padStart(5, '0'), picture(f, n)); }
+  else if (q.has('out')) {
+    const from = Math.round(num('from', 0) * fps), to = Math.round(num('to', SECONDS) * fps), flight = [], t0 = performance.now();
+    for (let f = from; f < to; f++) { flight.push(post('/frame?n=' + (f - from), picture(f, n))); if (flight.length > 3) await flight.shift(); }
+    await Promise.all(flight); await post('/log', `${to - from} frames in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  } else { document.body.append(shot); const t0 = performance.now(); (function go() { const t = ((performance.now() - t0) / 1000 + num('from', 0)) % SECONDS; one.setTransform(scale, 0, 0, scale, 0, 0); one.save(); draw(one, t, t); one.restore(); requestAnimationFrame(go); })(); }
+} catch (e) { await post('/log', 'error ' + (e.stack || e)); }
+if (q.has('out')) post('/done');
+</script>

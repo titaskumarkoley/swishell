@@ -4,9 +4,9 @@
 
 <p align="center">A fast terminal for Windows with command blocks, autocomplete and SSH.</p>
 
-![A tour of Swishell in two minutes: blocks, autocomplete, history, saved commands, panes, SSH, safety, pictures, tabs, settings and themes](docs/media/tour.webp)
+![The launch film of Swishell: a wall of text is cut into command blocks, a line completes itself, one command runs in four panes, a dangerous command on a server is stopped, and sixteen themes pass by](docs/media/launch.webp)
 
-<p align="center">The whole tour in two minutes. It is also a <a href="../../raw/main/docs/media/tour.mp4">video file</a> to download.</p>
+<p align="center">It has music: <a href="../../raw/main/docs/media/launch.mp4">get the film with sound</a>, 39 seconds. How it is made is in <a href="launch/README.md">launch</a>.</p>
 
 Swishell is written in Rust and draws its window itself. No browser engine, no account, no data that leaves your PC.
 

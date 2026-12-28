@@ -5,6 +5,7 @@
 *.ttf binary
 *.ico binary
 *.png binary
+*.jpg binary
 assets/commands.txt -diff linguist-generated
 THIRD-PARTY.md linguist-generated
 *.webp binary
